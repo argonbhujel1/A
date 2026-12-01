@@ -25,6 +25,7 @@ import com.example.model.SavedAddress
 import com.example.model.UserProfile
 import com.example.model.UserRole
 import com.example.ui.components.BAMStudioFooter
+import com.example.ui.components.MeghaBrandLogo
 import com.example.ui.components.SocialLoginButton
 import com.example.ui.theme.*
 
@@ -33,16 +34,17 @@ fun ProfileScreen(
     currentUser: UserProfile?,
     language: AppLanguage,
     isDarkTheme: Boolean = false,
+    isGoogleConfigured: Boolean = false,
     onToggleDarkTheme: () -> Unit = {},
     onToggleLanguage: () -> Unit,
     onLoginClick: (String, String) -> Unit,
+    onGoogleSignIn: () -> Unit = {},
     onLogoutClick: () -> Unit,
     onOpenAuthLogin: () -> Unit = {},
     onUpdateProfile: (String, String, String) -> Unit,
     onAddAddress: (SavedAddress) -> Unit,
     onOpenStaffPortal: () -> Unit,
     onSocialUnavailableClick: () -> Unit,
-    onTestNotification: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showEditProfileDialog by remember { mutableStateOf(false) }
@@ -217,7 +219,8 @@ fun ProfileScreen(
                         providerName = "Google",
                         icon = Icons.Default.Mail,
                         brandColor = Color(0xFFDB4437),
-                        onUnavailableClick = onSocialUnavailableClick
+                        badgeText = if (isGoogleConfigured) "Active ✓" else "Setup Env",
+                        onUnavailableClick = onGoogleSignIn
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -324,7 +327,7 @@ fun ProfileScreen(
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = BorderSubtle)
 
-                    // Notification Alerts & Test
+                    // Notification status row (No Test Alert button)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -344,26 +347,10 @@ fun ProfileScreen(
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
                                 )
                                 Text(
-                                    text = if (language == AppLanguage.NEPALI) "प्रत्यक्ष सूचना प्रणाली सक्रिय छ ✓" else "Real-time alerts active ✓",
+                                    text = if (language == AppLanguage.NEPALI) "प्रत्यक्ष अर्डर अपडेट सूचना सक्रिय छ ✓" else "Real-time order alerts enabled ✓",
                                     style = MaterialTheme.typography.bodySmall.copy(color = EmeraldPrimary, fontSize = 11.sp)
                                 )
                             }
-                        }
-
-                        OutlinedButton(
-                            onClick = onTestNotification,
-                            modifier = Modifier.height(34.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldPrimary),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = if (language == AppLanguage.NEPALI) "सूचना जाँच" else "Test Alert",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = EmeraldPrimary
-                                )
-                            )
                         }
                     }
 
@@ -382,7 +369,7 @@ fun ProfileScreen(
                             Icon(Icons.Default.Login, contentDescription = null, tint = EmeraldPrimary)
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = if (language == AppLanguage.NEPALI) "लगइन तथा भूमिका परिवर्तन (Login Page)" else "Sign In / Switch Role (Login Page)",
+                                text = if (language == AppLanguage.NEPALI) "लगइन वा नयाँ खाता बनाउनुहोस् (Sign In / Sign Up)" else "Sign In / Create Account",
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
                             )
                         }
@@ -462,13 +449,19 @@ fun ProfileScreen(
                         onUpdateProfile(editName, editPhone, editEmail)
                         showEditProfileDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = RedBrand,
+                        contentColor = Color.White
+                    )
                 ) {
                     Text("Save")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showEditProfileDialog = false }) {
+                TextButton(
+                    onClick = { showEditProfileDialog = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = RedBrand)
+                ) {
                     Text("Cancel")
                 }
             }

@@ -197,7 +197,10 @@ fun CheckoutScreen(
                                 )
                             },
                             enabled = !isSubmitting,
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = RedBrand,
+                                contentColor = Color.White
+                            ),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
                             modifier = Modifier.testTag("confirm_order_button")
@@ -414,7 +417,8 @@ fun CheckoutScreen(
                                         } else {
                                             locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
                                         }
-                                    }
+                                    },
+                                    colors = ButtonDefaults.textButtonColors(contentColor = RedBrand)
                                 ) {
                                     Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))

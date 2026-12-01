@@ -52,6 +52,46 @@ data class ServerTimeResponse(
     @Json(name = "time") val timeString: String? = null
 )
 
+data class AdminServerConfigRequest(
+    @Json(name = "database_url") val databaseUrl: String,
+    @Json(name = "smtp_host") val smtpHost: String,
+    @Json(name = "smtp_port") val smtpPort: Int,
+    @Json(name = "smtp_username") val smtpUsername: String,
+    @Json(name = "smtp_password") val smtpPassword: String,
+    @Json(name = "smtp_from_email") val smtpFromEmail: String,
+    @Json(name = "smtp_from_name") val smtpFromName: String,
+    @Json(name = "smtp_use_tls") val smtpUseTls: Boolean,
+    @Json(name = "google_web_client_id") val googleWebClientId: String = "",
+    @Json(name = "google_android_client_id") val googleAndroidClientId: String = "",
+    @Json(name = "google_client_secret") val googleClientSecret: String = "",
+    @Json(name = "google_redirect_uri") val googleRedirectUri: String = ""
+)
+
+data class AdminConfigResponse(
+    @Json(name = "success") val success: Boolean? = null,
+    @Json(name = "message") val message: String? = null,
+    @Json(name = "error") val error: String? = null
+)
+
+data class SendOtpRequest(
+    @Json(name = "email") val email: String,
+    @Json(name = "purpose") val purpose: String,
+    @Json(name = "full_name") val fullName: String? = null,
+    @Json(name = "otp_code") val otpCode: String? = null
+)
+
+data class VerifyOtpRequest(
+    @Json(name = "email") val email: String,
+    @Json(name = "otp_code") val otpCode: String,
+    @Json(name = "purpose") val purpose: String
+)
+
+data class OtpResponse(
+    @Json(name = "success") val success: Boolean? = null,
+    @Json(name = "message") val message: String? = null,
+    @Json(name = "error") val error: String? = null
+)
+
 interface MeghaApiService {
 
     @POST("/orders/submit")
@@ -62,10 +102,28 @@ interface MeghaApiService {
 
     @GET("/api/time")
     suspend fun getServerTime(): Response<ServerTimeResponse>
+
+    @POST("/api/admin/config")
+    suspend fun syncAdminConfig(
+        @Body request: AdminServerConfigRequest
+    ): Response<AdminConfigResponse>
+
+    @POST("/api/auth/send-otp")
+    suspend fun sendOtp(
+        @Body request: SendOtpRequest
+    ): Response<OtpResponse>
+
+    @POST("/api/auth/verify-otp")
+    suspend fun verifyOtp(
+        @Body request: VerifyOtpRequest
+    ): Response<OtpResponse>
 }
 
 object ApiClient {
-    private const val BASE_URL = "https://meghahotel.vercel.app"
+    const val DEFAULT_BASE_URL = "https://meghahotelapkfinal.vercel.app/"
+
+    @Volatile
+    private var currentBaseUrl: String = DEFAULT_BASE_URL
 
     private val moshi = Moshi.Builder()
         .add(KotlinJsonAdapterFactory())
@@ -80,9 +138,28 @@ object ApiClient {
         })
         .build()
 
-    val apiService: MeghaApiService by lazy {
-        Retrofit.Builder()
-            .baseUrl(BASE_URL)
+    @Volatile
+    private var _apiService: MeghaApiService = buildService(DEFAULT_BASE_URL)
+
+    val apiService: MeghaApiService
+        get() = _apiService
+
+    fun getBaseUrl(): String = currentBaseUrl
+
+    fun updateBaseUrl(newUrl: String) {
+        val trimmed = newUrl.trim()
+        if (trimmed.isBlank()) return
+        val normalized = if (trimmed.endsWith("/")) trimmed else "$trimmed/"
+        if (!normalized.startsWith("http://") && !normalized.startsWith("https://")) return
+        if (normalized != currentBaseUrl) {
+            currentBaseUrl = normalized
+            _apiService = buildService(normalized)
+        }
+    }
+
+    private fun buildService(baseUrl: String): MeghaApiService {
+        return Retrofit.Builder()
+            .baseUrl(baseUrl)
             .client(okHttpClient)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()

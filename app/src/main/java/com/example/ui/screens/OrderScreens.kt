@@ -28,6 +28,7 @@ import com.example.model.AppLanguage
 import com.example.model.Order
 import com.example.model.OrderStatus
 import com.example.ui.components.LiveRadarMap
+import com.example.ui.components.MeghaBrandLogo
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
 import java.text.SimpleDateFormat
@@ -59,6 +60,8 @@ fun OrderConfirmationScreen(
                     OutlinedButton(
                         onClick = onHomeClick,
                         modifier = Modifier.weight(1f),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, RedBrand),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = RedBrand),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(if (language == AppLanguage.NEPALI) "होममा फर्कनुहोस्" else "Back to Home")
@@ -69,7 +72,10 @@ fun OrderConfirmationScreen(
                         modifier = Modifier
                             .weight(1.3f)
                             .testTag("track_order_live_button"),
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = RedBrand,
+                            contentColor = Color.White
+                        ),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Icon(Icons.Default.Moped, contentDescription = null)
@@ -453,19 +459,7 @@ fun OrderTrackingScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(46.dp)
-                                            .clip(CircleShape)
-                                            .background(GoldContainer),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Restaurant,
-                                            contentDescription = "Restaurant",
-                                            tint = GoldDark
-                                        )
-                                    }
+                                    MeghaBrandLogo(size = 46.dp)
                                     Column {
                                         Text(
                                             text = "Megha Hotel (Urlabari)",

@@ -81,11 +81,32 @@ class MeghaViewModel(application: Application) : AndroidViewModel(application) {
     val menuItems: StateFlow<List<FoodItem>> = repository.menuItems
     val categories: StateFlow<List<FoodCategory>> = repository.categories
     val cartItems: StateFlow<List<CartItem>> = repository.cartItems
+    val coupons: StateFlow<List<PromotionCoupon>> = repository.coupons
     val appliedCoupon: StateFlow<PromotionCoupon?> = repository.appliedCoupon
     val deliverySettings: StateFlow<DeliverySettings> = repository.deliverySettings
+    val serverConfig: StateFlow<ServerConfig> = repository.serverConfig
     val splashConfig: StateFlow<SplashConfig> = repository.splashConfig
     val currentUser: StateFlow<UserProfile?> = repository.currentUser
-    val orders: StateFlow<List<Order>> = repository.orders
+    val staffOrders: StateFlow<List<Order>> = repository.orders
+    val orders: StateFlow<List<Order>> = combine(
+        repository.orders,
+        repository.currentUser
+    ) { allOrders, user ->
+        allOrders.filter { repository.isOrderForUser(it, user) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val userNotifications: StateFlow<List<AppNotification>> = combine(
+        repository.notifications,
+        repository.currentUser
+    ) { allNotifs, user ->
+        allNotifs
+            .filter { repository.isNotificationForUser(it, user) }
+            .sortedByDescending { it.createdAt }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val unreadNotificationCount: StateFlow<Int> = userNotifications.map { list ->
+        list.count { !it.isRead }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     // Filtered menu items
     val filteredMenuItems: StateFlow<List<FoodItem>> = combine(
@@ -138,6 +159,21 @@ class MeghaViewModel(application: Application) : AndroidViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
     init {
+        // Ensure activeOrder is cleared if user switches to a different customer/guest account
+        viewModelScope.launch {
+            repository.currentUser.collect { user ->
+                val currentActive = _activeOrder.value
+                if (currentActive != null &&
+                    user?.role != UserRole.ADMIN &&
+                    user?.role != UserRole.KITCHEN &&
+                    user?.role != UserRole.RIDER &&
+                    !repository.isOrderForUser(currentActive, user)
+                ) {
+                    _activeOrder.value = null
+                }
+            }
+        }
+
         // Cold launch sequence:
         // 1. BAM Studio Splash for 4 seconds
         // 2. Mega Hotel Splash for 4 seconds

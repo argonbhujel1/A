@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.example.model.*
 import com.example.ui.components.BAMStudioFooter
 import com.example.ui.components.FoodItemCard
+import com.example.ui.components.MeghaBrandLogo
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
 
@@ -36,6 +37,7 @@ fun HomeScreen(
     menuItems: List<FoodItem>,
     categories: List<FoodCategory>,
     activeOrders: List<Order>,
+    splashImageUrl: String = "",
     language: AppLanguage,
     searchQuery: String,
     onSearchChange: (String) -> Unit,
@@ -86,47 +88,62 @@ fun HomeScreen(
                 ) {
                     Column {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                color = GoldAccent,
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Surface(
+                                        color = GoldAccent,
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = if (language == AppLanguage.NEPALI) "खुल्ला छ" else "OPEN NOW",
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = EmeraldDark
+                                            )
+                                        )
+                                    }
+                                    Text(
+                                        text = "08:00 AM – 09:00 PM",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = Color(0xCCFFFFFF),
+                                            fontSize = 11.sp
+                                        )
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
                                 Text(
-                                    text = if (language == AppLanguage.NEPALI) "खुल्ला छ" else "OPEN NOW",
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    style = MaterialTheme.typography.labelSmall.copy(
+                                    text = if (language == AppLanguage.NEPALI) "मेघा होटल तथा रेस्टुरेन्ट" else "Megha Hotel & Restaurant",
+                                    style = MaterialTheme.typography.headlineSmall.copy(
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = EmeraldDark
+                                        color = Color.White
+                                    )
+                                )
+
+                                Text(
+                                    text = if (language == AppLanguage.NEPALI) "उर्लाबारी, मोरङ • स्वादिलो तथा ताजा परिकार" else "Urlabari, Morang • Good Food. Great Moments.",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = GoldLight
                                     )
                                 )
                             }
-                            Text(
-                                text = "08:00 AM – 09:00 PM",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = Color(0xCCFFFFFF),
-                                    fontSize = 11.sp
-                                )
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            MeghaBrandLogo(
+                                imageUrl = splashImageUrl,
+                                size = 68.dp
                             )
                         }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        Text(
-                            text = if (language == AppLanguage.NEPALI) "मेघा होटल तथा रेस्टुरेन्ट" else "Megha Hotel & Restaurant",
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
-                            )
-                        )
-
-                        Text(
-                            text = if (language == AppLanguage.NEPALI) "उर्लाबारी, मोरङ • स्वादिलो तथा ताजा परिकार" else "Urlabari, Morang • Good Food. Great Moments.",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = GoldLight
-                            )
-                        )
 
                         Spacer(modifier = Modifier.height(14.dp))
 

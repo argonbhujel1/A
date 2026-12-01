@@ -96,7 +96,10 @@ fun OrdersHistoryScreen(
                     Spacer(modifier = Modifier.height(20.dp))
                     Button(
                         onClick = onBrowseMenu,
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = RedBrand,
+                            contentColor = Color.White
+                        ),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(if (language == AppLanguage.NEPALI) "मेनु हेर्नुहोस्" else "Browse Menu")
@@ -211,7 +214,10 @@ fun OrdersHistoryScreen(
                                     if (order.orderStatus != OrderStatus.DELIVERED && order.orderStatus != OrderStatus.CANCELLED) {
                                         Button(
                                             onClick = { onTrackOrder(order) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = RedBrand,
+                                                contentColor = Color.White
+                                            ),
                                             shape = RoundedCornerShape(8.dp),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                         ) {
@@ -226,13 +232,14 @@ fun OrdersHistoryScreen(
                                         onClick = { onReorder(order) },
                                         shape = RoundedCornerShape(8.dp),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldPrimary)
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, RedBrand),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = RedBrand)
                                     ) {
                                         Text(
                                             text = if (language == AppLanguage.NEPALI) "पुन: अर्डर" else "Reorder",
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontWeight = FontWeight.Bold,
-                                                color = EmeraldPrimary
+                                                color = RedBrand
                                             )
                                         )
                                     }

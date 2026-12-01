@@ -72,14 +72,17 @@ fun BAMSplashScreen(
                 .statusBarsPadding()
                 .padding(top = 8.dp)
                 .testTag("skip_bam_splash_button"),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0x3300D4FF)),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = RedBrand,
+                contentColor = Color.White
+            ),
             shape = RoundedCornerShape(20.dp),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
         ) {
             Text(
                 text = "Skip (${countdown}s)",
                 style = MaterialTheme.typography.labelSmall.copy(
-                    color = Color(0xFF00E5FF),
+                    color = Color.White,
                     fontWeight = FontWeight.Bold
                 )
             )
@@ -247,7 +250,8 @@ fun MegaHotelSplashScreen(
                 .padding(top = 8.dp)
                 .testTag("skip_megha_splash_button"),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0x33FFFFFF)
+                containerColor = RedBrand,
+                contentColor = Color.White
             ),
             shape = RoundedCornerShape(20.dp),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
@@ -281,7 +285,7 @@ fun MegaHotelSplashScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(CircleShape)
-                        .background(EmeraldDark),
+                        .background(Color(0xFFF9F9F6)),
                     contentAlignment = Alignment.Center
                 ) {
                     if (splashConfig.imageUrl.isNotBlank()) {
@@ -290,18 +294,22 @@ fun MegaHotelSplashScreen(
                                 .data(splashConfig.imageUrl)
                                 .crossfade(true)
                                 .build(),
+                            placeholder = painterResource(id = R.drawable.ic_megha_splash_logo),
+                            error = painterResource(id = R.drawable.ic_megha_splash_logo),
                             contentDescription = "Megha Hotel Logo",
                             modifier = Modifier
-                                .fillMaxSize(0.8f)
+                                .fillMaxSize()
                                 .clip(CircleShape),
-                            contentScale = ContentScale.Fit
+                            contentScale = ContentScale.Crop
                         )
                     } else {
-                        Icon(
-                            imageVector = Icons.Default.Restaurant,
-                            contentDescription = "Megha Hotel",
-                            tint = GoldAccent,
-                            modifier = Modifier.size(64.dp)
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_megha_splash_logo),
+                            contentDescription = "Megha Hotel Logo",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape),
+                            contentScale = ContentScale.Crop
                         )
                     }
                 }

@@ -179,12 +179,7 @@ fun MenuScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Default.Restaurant,
-                        contentDescription = "Empty",
-                        tint = TextMuted,
-                        modifier = Modifier.size(56.dp)
-                    )
+                    com.example.ui.components.MeghaBrandLogo(size = 64.dp)
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = if (language == AppLanguage.NEPALI) "कुनै परिकार भेटिएन" else "No dishes found",

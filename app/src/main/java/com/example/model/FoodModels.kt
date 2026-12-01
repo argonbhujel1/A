@@ -99,6 +99,8 @@ data class Order(
     val customerName: String,
     val customerPhone: String,
     val customerEmail: String = "",
+    val customerUserId: String = "",
+    val ownerEmail: String = "",
     val deliveryAddress: String,
     val locality: String = "Urlabari",
     val landmark: String = "",
@@ -184,4 +186,53 @@ data class DeliverySettings(
     val deliveryAreas: List<String> = listOf("Urlabari", "Damak"),
     val isRestaurantOpen: Boolean = true
 )
+
+data class AppNotification(
+    val id: String,
+    val titleEn: String,
+    val titleNp: String,
+    val messageEn: String,
+    val messageNp: String,
+    val orderId: String,
+    val orderNumber: String,
+    val targetRole: UserRole,
+    val targetCustomerUserId: String = "",
+    val targetCustomerEmail: String = "",
+    val targetCustomerPhone: String = "",
+    val isRead: Boolean = false,
+    val deliveredOnDevice: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+data class ServerConfig(
+    val apiBaseUrl: String = "https://meghahotelapkfinal.vercel.app/",
+    val databaseUrl: String = "",
+    val smtpHost: String = "smtp.gmail.com",
+    val smtpPort: Int = 587,
+    val smtpUsername: String = "",
+    val smtpPassword: String = "",
+    val smtpFromEmail: String = "",
+    val smtpFromName: String = "Megha Hotel Urlabari",
+    val smtpUseTls: Boolean = true,
+    val googleWebClientId: String = "",
+    val googleAndroidClientId: String = "",
+    val googleClientSecret: String = "",
+    val googleRedirectUri: String = ""
+)
+
+enum class OtpPurpose {
+    REGISTER,
+    LOGIN
+}
+
+data class OtpSendResult(
+    val email: String,
+    val purpose: OtpPurpose,
+    val deliveryChannel: String, // "SMTP_EMAIL", "BACKEND_API", "DEVICE_NOTIFICATION"
+    val messageEn: String,
+    val messageNp: String,
+    val expiresInSeconds: Int = 300,
+    val notificationFallbackHint: String? = null
+)
+
 

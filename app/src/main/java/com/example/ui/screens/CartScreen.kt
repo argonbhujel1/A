@@ -34,6 +34,7 @@ fun CartScreen(
     deliveryFee: Double,
     finalTotal: Double,
     appliedCoupon: PromotionCoupon?,
+    availableCoupons: List<PromotionCoupon> = emptyList(),
     language: AppLanguage,
     onUpdateQuantity: (String, Int) -> Unit,
     onRemoveItem: (String) -> Unit,
@@ -79,7 +80,10 @@ fun CartScreen(
                 Spacer(modifier = Modifier.height(24.dp))
                 Button(
                     onClick = onBrowseMenu,
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = RedBrand,
+                        contentColor = Color.White
+                    ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.testTag("browse_menu_button")
                 ) {
@@ -258,7 +262,10 @@ fun CartScreen(
                                                 )
                                             )
                                         }
-                                        TextButton(onClick = onRemoveCoupon) {
+                                        TextButton(
+                                            onClick = onRemoveCoupon,
+                                            colors = ButtonDefaults.textButtonColors(contentColor = RedBrand)
+                                        ) {
                                             Text(
                                                 text = if (language == AppLanguage.NEPALI) "हटाउनुहोस्" else "Remove",
                                                 color = RedBrand,
@@ -294,11 +301,39 @@ fun CartScreen(
                                                 couponInput = ""
                                             }
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = RedBrand,
+                                            contentColor = Color.White
+                                        ),
                                         shape = RoundedCornerShape(8.dp),
                                         modifier = Modifier.testTag("apply_coupon_button")
                                     ) {
                                         Text(if (language == AppLanguage.NEPALI) "लागू गर्नुहोस्" else "Apply")
+                                    }
+                                }
+                                val activeCoupons = availableCoupons.filter { it.isActive }
+                                if (activeCoupons.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = if (language == AppLanguage.NEPALI) "उपलब्ध कुपनहरू (ट्याप गरी लागू गर्नुहोस्):" else "Available Coupons (Tap to apply):",
+                                        style = MaterialTheme.typography.labelSmall.copy(color = TextSecondary)
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    androidx.compose.foundation.lazy.LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        items(activeCoupons) { coupon ->
+                                            SuggestionChip(
+                                                onClick = { onApplyCoupon(coupon.code) },
+                                                label = {
+                                                    Text(
+                                                        text = coupon.code,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 11.sp
+                                                    )
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -489,7 +524,8 @@ fun CartScreen(
                             onClick = onProceedToCheckout,
                             enabled = subtotal >= 500.0,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldPrimary,
+                                containerColor = RedBrand,
+                                contentColor = Color.White,
                                 disabledContainerColor = BorderSubtle
                             ),
                             shape = RoundedCornerShape(12.dp),

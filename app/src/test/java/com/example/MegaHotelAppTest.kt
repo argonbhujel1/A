@@ -147,10 +147,17 @@ class MegaHotelAppTest {
 
     @Test
     fun testStaffAndAdminAuthentication() {
-        // Admin: admin@megahotel.com (password: megahotel@123)
-        val adminRes = repository.login("admin@megahotel.com", "megahotel@123")
+        // Exclusive Admin: argonbhujel1@gmail.com (password: megahotel@123)
+        val adminRes = repository.login("argonbhujel1@gmail.com", "megahotel@123")
         assertTrue(adminRes.isSuccess)
         assertEquals(UserRole.ADMIN, adminRes.getOrNull()?.role)
+        assertEquals("argonbhujel1@gmail.com", adminRes.getOrNull()?.email)
+
+        // Legacy admin@megahotel.com & admin@meghahotel.np must be rejected
+        val legacyAdmin1 = repository.login("admin@megahotel.com", "megahotel@123")
+        assertFalse(legacyAdmin1.isSuccess)
+        val legacyAdmin2 = repository.login("admin@meghahotel.np", "megahotel@123")
+        assertFalse(legacyAdmin2.isSuccess)
 
         // Kitchen Staff: kitchen@megahotel.com (password: megahotel@123)
         val kitchenRes = repository.login("kitchen@megahotel.com", "megahotel@123")
@@ -167,15 +174,409 @@ class MegaHotelAppTest {
         assertTrue(riderRes2.isSuccess)
         assertEquals(UserRole.RIDER, riderRes2.getOrNull()?.role)
 
-        // Invalid Password for staff
-        val badRes = repository.login("admin@megahotel.com", "wrongpassword")
+        // Invalid Password for Admin must fail
+        val badRes = repository.login("argonbhujel1@gmail.com", "wrongpassword")
         assertFalse(badRes.isSuccess)
     }
 
     @Test
-    fun testNotificationSystem() {
-        assertNotNull(repository.notificationHelper)
-        // Verify sendTestNotification executes safely without crashing
-        repository.sendTestNotification()
+    fun testAdminCouponCreationAndApplication() {
+        val addRes = repository.addCoupon(
+            com.example.model.PromotionCoupon(
+                code = "ADMIN100",
+                titleEn = "Admin Special Rs. 100 Off",
+                titleNp = "एडमिन विशेष रु. १०० छुट",
+                flatDiscountNpr = 100.0,
+                minOrderAmountNpr = 500.0,
+                isActive = true
+            )
+        )
+        assertTrue(addRes.isSuccess)
+        assertTrue(repository.coupons.value.any { it.code == "ADMIN100" })
+
+        repository.clearCart()
+        val wings = repository.menuItems.value.first { it.nameEn == "Chicken Wings" } // Rs. 500
+        repository.addToCart(wings, 1)
+
+        val applyRes = repository.applyCoupon("ADMIN100")
+        assertTrue(applyRes.isSuccess)
+        assertEquals(100.0, repository.calculateDiscount(), 0.01)
+
+        // Disable and delete coupon
+        repository.toggleCouponStatus("ADMIN100")
+        assertFalse(repository.coupons.value.first { it.code == "ADMIN100" }.isActive)
+        repository.deleteCoupon("ADMIN100")
+        assertFalse(repository.coupons.value.any { it.code == "ADMIN100" })
+    }
+
+    @Test
+    fun testTargetedOrderNotifications() = runBlocking {
+        // Customer A logs in and places an order
+        repository.login("customera@example.com", "pass1234")
+        repository.clearCart()
+        val wings = repository.menuItems.value.first { it.nameEn == "Chicken Wings" }
+        repository.addToCart(wings, 1)
+
+        val orderRes = repository.placeOrder(
+            customerName = "Customer A",
+            customerPhone = "9800000001",
+            customerEmail = "customera@example.com",
+            deliveryAddress = "Urlabari-5",
+            locality = "Urlabari",
+            landmark = "Chowk",
+            deliveryNotes = "",
+            specialInstructions = "",
+            orderType = "delivery",
+            paymentMethod = PaymentMethod.COD,
+            customerLat = 26.6654,
+            customerLng = 87.6382
+        )
+        assertTrue(orderRes.isSuccess)
+        val order = orderRes.getOrThrow()
+
+        // Customer A should NOT see Admin's new order notification
+        assertTrue(repository.getNotificationsForCurrentUser().none { it.orderId == order.orderId })
+
+        // Admin logs in -> Admin MUST see the new order notification
+        repository.login("argonbhujel1@gmail.com", "megahotel@123")
+        val adminNotifs = repository.getNotificationsForCurrentUser()
+        assertTrue(adminNotifs.any { it.orderId == order.orderId && it.targetRole == UserRole.ADMIN })
+
+        // Admin updates Customer A's order status
+        repository.updateOrderStatus(order.orderId, OrderStatus.PREPARING)
+
+        // Customer B logs in -> Customer B must NOT receive Customer A's notification
+        repository.login("customerb@example.com", "pass1234")
+        val custBNotifs = repository.getNotificationsForCurrentUser()
+        assertFalse(custBNotifs.any { it.orderId == order.orderId })
+
+        // Customer A logs in -> Customer A MUST receive ONLY their own update notification
+        repository.login("customera@example.com", "pass1234")
+        val custANotifs = repository.getNotificationsForCurrentUser()
+        assertTrue(custANotifs.any { it.orderId == order.orderId && it.targetRole == UserRole.CUSTOMER })
+    }
+
+    @Test
+    fun testServerConfigDefaultsAndUpdate() = runBlocking {
+        assertEquals("https://meghahotelapkfinal.vercel.app/", repository.serverConfig.value.apiBaseUrl)
+        val newConfig = com.example.model.ServerConfig(
+            apiBaseUrl = "https://meghahotelapkfinal.vercel.app/",
+            databaseUrl = "postgresql://admin:secret@db.example.com:5432/megahotel",
+            smtpHost = "smtp.gmail.com",
+            smtpPort = 587,
+            smtpUsername = "info@megahotel.com",
+            smtpPassword = "app-password-123",
+            smtpFromEmail = "orders@megahotel.com",
+            googleWebClientId = "123456-abc.apps.googleusercontent.com",
+            googleAndroidClientId = "123456-android.apps.googleusercontent.com",
+            googleClientSecret = "GOCSPX-test-secret",
+            googleRedirectUri = "https://meghahotelapkfinal.vercel.app/api/auth/google/callback"
+        )
+        val res = repository.updateServerConfig(newConfig)
+        assertTrue(res.isSuccess)
+        val msg = res.getOrNull() ?: ""
+        assertFalse("Should not show alarming 404 message", msg.contains("404"))
+        assertEquals("postgresql://admin:secret@db.example.com:5432/megahotel", repository.serverConfig.value.databaseUrl)
+        assertEquals("smtp.gmail.com", repository.serverConfig.value.smtpHost)
+        assertEquals("orders@megahotel.com", repository.serverConfig.value.smtpFromEmail)
+        assertEquals("123456-abc.apps.googleusercontent.com", repository.serverConfig.value.googleWebClientId)
+        assertEquals("GOCSPX-test-secret", repository.serverConfig.value.googleClientSecret)
+
+        val envExport = repository.formatServerEnvText(repository.serverConfig.value)
+        assertTrue(envExport.contains("GOOGLE_WEB_CLIENT_ID=123456-abc.apps.googleusercontent.com"))
+        assertTrue(envExport.contains("SMTP_HOST=smtp.gmail.com"))
+    }
+
+    @Test
+    fun testCustomerRegistrationAndLogin() {
+        val regRes = repository.registerCustomer(
+            fullName = "Sita Gurung",
+            email = "sita.gurung@example.com",
+            phone = "9812345678",
+            password = "password123"
+        )
+        assertTrue(regRes.isSuccess)
+        val user = regRes.getOrThrow()
+        assertEquals("Sita Gurung", user.fullName)
+        assertEquals("9812345678", user.phone)
+        assertEquals(UserRole.CUSTOMER, user.role)
+
+        // Duplicate registration must fail
+        val dupRes = repository.registerCustomer("Sita Gurung", "sita.gurung@example.com", "9812345678", "password123")
+        assertFalse(dupRes.isSuccess)
+
+        // Wrong password for registered customer must fail
+        val badLogin = repository.login("sita.gurung@example.com", "wrongpass")
+        assertFalse(badLogin.isSuccess)
+
+        // Correct password restores fullName & phone
+        val goodLogin = repository.login("sita.gurung@example.com", "password123")
+        assertTrue(goodLogin.isSuccess)
+        assertEquals("Sita Gurung", goodLogin.getOrNull()?.fullName)
+        assertEquals("9812345678", goodLogin.getOrNull()?.phone)
+    }
+
+    @Test
+    fun testGoogleSignInSession() {
+        val gRes = repository.loginWithGoogle(
+            email = "aarav.google@gmail.com",
+            fullName = "Aarav Google",
+            photoUrl = "https://example.com/avatar.png"
+        )
+        assertTrue(gRes.isSuccess)
+        val gUser = gRes.getOrThrow()
+        assertEquals("aarav.google@gmail.com", gUser.email)
+        assertEquals("Aarav Google", gUser.fullName)
+        assertEquals(UserRole.CUSTOMER, gUser.role)
+
+        // Google Sign-In as argonbhujel1@gmail.com grants ADMIN role
+        val adminGoogleRes = repository.loginWithGoogle(
+            email = "argonbhujel1@gmail.com",
+            fullName = "Argon Bhujel",
+            photoUrl = ""
+        )
+        assertTrue(adminGoogleRes.isSuccess)
+        assertEquals(UserRole.ADMIN, adminGoogleRes.getOrThrow().role)
+    }
+
+    @Test
+    fun testOtpRegistrationAndOtpLogin() = runBlocking {
+        // Staff & Admin accounts must be blocked from OTP bypass
+        val adminOtpRes = repository.sendOtp("argonbhujel1@gmail.com", com.example.model.OtpPurpose.LOGIN)
+        assertFalse(adminOtpRes.isSuccess)
+        val staffOtpRes = repository.sendOtp("kitchen@megahotel.com", com.example.model.OtpPurpose.LOGIN)
+        assertFalse(staffOtpRes.isSuccess)
+
+        val email = "nisha.thapa@example.com"
+        val sendRegRes = repository.sendOtp(email, com.example.model.OtpPurpose.REGISTER, "Nisha Thapa")
+        assertTrue(sendRegRes.isSuccess)
+        val regOtp = repository.getPendingOtpCodeForTest(email, com.example.model.OtpPurpose.REGISTER)
+        assertNotNull(regOtp)
+        assertEquals(6, regOtp!!.length)
+
+        // Wrong OTP must fail
+        val wrongRegRes = repository.verifyOtpAndRegister("Nisha Thapa", email, "9841234567", "pass1234", "000000")
+        assertFalse(wrongRegRes.isSuccess)
+
+        // Correct OTP creates account and logs in
+        val okRegRes = repository.verifyOtpAndRegister("Nisha Thapa", email, "9841234567", "pass1234", regOtp)
+        assertTrue(okRegRes.isSuccess)
+        assertEquals("Nisha Thapa", okRegRes.getOrNull()?.fullName)
+        assertEquals("9841234567", okRegRes.getOrNull()?.phone)
+
+        // Logout & test OTP Login
+        repository.logout()
+        val sendLoginRes = repository.sendOtp(email, com.example.model.OtpPurpose.LOGIN)
+        assertTrue(sendLoginRes.isSuccess)
+        val loginOtp = repository.getPendingOtpCodeForTest(email, com.example.model.OtpPurpose.LOGIN)
+        assertNotNull(loginOtp)
+
+        val wrongLoginRes = repository.verifyOtpAndLogin(email, "111111")
+        assertFalse(wrongLoginRes.isSuccess)
+
+        val okLoginRes = repository.verifyOtpAndLogin(email, loginOtp!!)
+        assertTrue(okLoginRes.isSuccess)
+        assertEquals("Nisha Thapa", okLoginRes.getOrNull()?.fullName)
+        assertEquals("9841234567", okLoginRes.getOrNull()?.phone)
+    }
+
+    @Test
+    fun testSmtpPasswordNormalizationAndProtocolDelivery() = runBlocking {
+        // Gmail App Password spaces must be stripped automatically
+        assertEquals(
+            "abcdwxyz12345678",
+            com.example.data.remote.SmtpEmailSender.normalizePassword("smtp.gmail.com", "abcd wxyz 1234 5678")
+        )
+        assertEquals(
+            "SG123",
+            com.example.data.remote.SmtpEmailSender.normalizePassword("smtp.sendgrid.net", "  SG123  ")
+        )
+
+        // Local loopback SMTP server verifies full handshake, AUTH LOGIN, MAIL FROM, RCPT TO, DATA & MIME
+        val receivedCommands = mutableListOf<String>()
+        val server = java.net.ServerSocket(0)
+        val port = server.localPort
+        val serverThread = Thread {
+            server.accept().use { client ->
+                val reader = java.io.BufferedReader(java.io.InputStreamReader(client.getInputStream()))
+                val writer = java.io.BufferedWriter(java.io.OutputStreamWriter(client.getOutputStream()))
+                writer.write("220 localhost ESMTP ready\r\n")
+                writer.flush()
+                var inData = false
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    receivedCommands.add(line)
+                    if (inData) {
+                        if (line == ".") {
+                            inData = false
+                            writer.write("250 2.0.0 OK queued\r\n")
+                            writer.flush()
+                        }
+                    } else {
+                        val upper = line.uppercase()
+                        when {
+                            upper.startsWith("EHLO") || upper.startsWith("HELO") -> {
+                                writer.write("250-localhost\r\n250 AUTH LOGIN PLAIN\r\n")
+                                writer.flush()
+                            }
+                            upper == "AUTH LOGIN" -> {
+                                writer.write("334 VXNlcm5hbWU6\r\n")
+                                writer.flush()
+                                val userB64 = reader.readLine() ?: break
+                                receivedCommands.add("USER_B64:$userB64")
+                                writer.write("334 UGFzc3dvcmQ6\r\n")
+                                writer.flush()
+                                val passB64 = reader.readLine() ?: break
+                                receivedCommands.add("PASS_B64:$passB64")
+                                writer.write("235 2.7.0 Authentication successful\r\n")
+                                writer.flush()
+                            }
+                            upper.startsWith("MAIL FROM:") -> {
+                                writer.write("250 2.1.0 OK\r\n")
+                                writer.flush()
+                            }
+                            upper.startsWith("RCPT TO:") -> {
+                                writer.write("250 2.1.5 OK\r\n")
+                                writer.flush()
+                            }
+                            upper == "DATA" -> {
+                                inData = true
+                                writer.write("354 Start mail input\r\n")
+                                writer.flush()
+                            }
+                            upper == "QUIT" -> {
+                                writer.write("221 2.0.0 Bye\r\n")
+                                writer.flush()
+                                break
+                            }
+                            else -> {
+                                writer.write("250 OK\r\n")
+                                writer.flush()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        serverThread.start()
+
+        val cfg = com.example.model.ServerConfig(
+            smtpHost = "127.0.0.1",
+            smtpPort = port,
+            smtpUsername = "argonbhujel1@gmail.com",
+            smtpPassword = "test-app-password",
+            smtpFromEmail = "argonbhujel1@gmail.com",
+            smtpUseTls = false
+        )
+        val sendRes = com.example.data.remote.SmtpEmailSender.sendOtpEmail(
+            config = cfg,
+            recipientEmail = "customer@example.com",
+            recipientName = "Customer",
+            otpCode = "654321",
+            purposeLabel = "Login Verification"
+        )
+        serverThread.join(5000)
+        server.close()
+
+        assertTrue("Expected SMTP send to succeed: ${sendRes.exceptionOrNull()?.message}", sendRes.isSuccess)
+        assertTrue(receivedCommands.any { it.startsWith("MAIL FROM:<argonbhujel1@gmail.com>") })
+        assertTrue(receivedCommands.any { it.startsWith("RCPT TO:<customer@example.com>") })
+        assertTrue(receivedCommands.any { it.startsWith("Subject: Megha Hotel Verification Code: 654321") })
+        assertTrue(receivedCommands.any { it.startsWith("Message-ID:") })
+        assertTrue(receivedCommands.any { it.startsWith("Date:") })
+    }
+
+    @Test
+    fun testPerUserOrderIsolationAndAdminOnlyNotification() = runBlocking {
+        val wings = repository.menuItems.value.first { it.nameEn == "Chicken Wings" }
+
+        // 1. Customer A logs in and places an order with a different receipt email in Checkout
+        repository.login("customera@example.com", "pass1234")
+        repository.clearCart()
+        repository.addToCart(wings, 1)
+        val custAOrderRes = repository.placeOrder(
+            customerName = "Customer A",
+            customerPhone = "9800000011",
+            customerEmail = "other-receipt@example.com",
+            deliveryAddress = "Urlabari-5",
+            locality = "Urlabari",
+            landmark = "Chowk",
+            deliveryNotes = "",
+            specialInstructions = "",
+            orderType = "delivery",
+            paymentMethod = PaymentMethod.COD,
+            customerLat = 26.6654,
+            customerLng = 87.6382
+        )
+        assertTrue(custAOrderRes.isSuccess)
+        val custAOrder = custAOrderRes.getOrThrow()
+
+        // Customer A sees their own order, and receives NO new-order notification
+        assertTrue(repository.getOrdersForCurrentUser().any { it.orderId == custAOrder.orderId })
+        assertTrue(repository.getNotificationsForCurrentUser().none { it.orderId == custAOrder.orderId })
+
+        // Verify ONLY Admin notification was created for the new order (no customer/kitchen/rider duplicate)
+        val newOrderNotifs = repository.notifications.value.filter { it.orderId == custAOrder.orderId }
+        assertEquals(1, newOrderNotifs.size)
+        assertEquals(UserRole.ADMIN, newOrderNotifs.first().targetRole)
+
+        // 2. Customer B logs in -> must NOT see Customer A's order or notification
+        repository.login("customerb@example.com", "pass1234")
+        assertFalse(repository.getOrdersForCurrentUser().any { it.orderId == custAOrder.orderId })
+        assertFalse(repository.getNotificationsForCurrentUser().any { it.orderId == custAOrder.orderId })
+
+        // Even if a user logs in with the receipt email entered at checkout, they must NOT see Customer A's order
+        repository.login("other-receipt@example.com", "pass1234")
+        assertFalse(repository.getOrdersForCurrentUser().any { it.orderId == custAOrder.orderId })
+        assertFalse(repository.getNotificationsForCurrentUser().any { it.orderId == custAOrder.orderId })
+
+        // 3. Guest session 1 places an order -> visible to Guest 1, NOT to Guest 2 after logout
+        repository.continueAsGuest()
+        repository.clearCart()
+        repository.addToCart(wings, 1)
+        val guestOrderRes = repository.placeOrder(
+            customerName = "Guest One",
+            customerPhone = "9800000022",
+            customerEmail = "guest1@example.com",
+            deliveryAddress = "Damak-6",
+            locality = "Damak",
+            landmark = "Buspark",
+            deliveryNotes = "",
+            specialInstructions = "",
+            orderType = "delivery",
+            paymentMethod = PaymentMethod.COD,
+            customerLat = 26.6654,
+            customerLng = 87.6382
+        )
+        assertTrue(guestOrderRes.isSuccess)
+        val guestOrder = guestOrderRes.getOrThrow()
+        assertTrue(repository.getOrdersForCurrentUser().any { it.orderId == guestOrder.orderId })
+        assertFalse(repository.getOrdersForCurrentUser().any { it.orderId == custAOrder.orderId })
+
+        // Logout starts a fresh Guest 2 session -> Guest 2 must NOT see Guest 1's or Customer A's orders
+        repository.logout()
+        assertTrue(repository.getOrdersForCurrentUser().isEmpty())
+        assertFalse(repository.getNotificationsForCurrentUser().any { it.orderId == guestOrder.orderId })
+
+        // 4. Admin sees both orders operationally in repository.orders and receives both new-order notifications
+        repository.login("argonbhujel1@gmail.com", "megahotel@123")
+        assertTrue(repository.orders.value.any { it.orderId == custAOrder.orderId })
+        assertTrue(repository.orders.value.any { it.orderId == guestOrder.orderId })
+        val adminNotifs = repository.getNotificationsForCurrentUser()
+        assertTrue(adminNotifs.any { it.orderId == custAOrder.orderId && it.targetRole == UserRole.ADMIN })
+        assertTrue(adminNotifs.any { it.orderId == guestOrder.orderId && it.targetRole == UserRole.ADMIN })
+
+        // Admin updates Customer A's order -> Customer B still sees nothing, Customer A gets only their update
+        repository.updateOrderStatus(custAOrder.orderId, OrderStatus.CONFIRMED)
+        repository.login("customerb@example.com", "pass1234")
+        assertTrue(repository.getOrdersForCurrentUser().isEmpty())
+        assertTrue(repository.getNotificationsForCurrentUser().isEmpty())
+
+        repository.login("customera@example.com", "pass1234")
+        val custAOrders = repository.getOrdersForCurrentUser()
+        assertEquals(1, custAOrders.size)
+        assertEquals(custAOrder.orderId, custAOrders.first().orderId)
+        assertTrue(repository.getNotificationsForCurrentUser().any { it.orderId == custAOrder.orderId && it.targetRole == UserRole.CUSTOMER })
     }
 }
+

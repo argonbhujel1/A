@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.model.AppLanguage
+import com.example.model.AppNotification
 import com.example.model.Order
 import com.example.model.OrderStatus
 
@@ -23,7 +24,7 @@ class MeghaNotificationHelper(private val context: Context) {
     companion object {
         const val CHANNEL_ID_ORDERS = "megha_orders_channel"
         const val CHANNEL_NAME_ORDERS = "Megha Hotel Orders & Delivery"
-        const val CHANNEL_DESC_ORDERS = "Real-time updates on orders, kitchen status, and rider delivery"
+        const val CHANNEL_DESC_ORDERS = "Real-time notifications for order placement and status updates"
 
         private var instance: MeghaNotificationHelper? = null
         fun getInstance(context: Context): MeghaNotificationHelper {
@@ -65,73 +66,75 @@ class MeghaNotificationHelper(private val context: Context) {
         }
     }
 
-    fun showOrderPlacedNotification(order: Order, language: AppLanguage) {
+    fun showAdminNewOrderNotification(order: Order, language: AppLanguage) {
         val title = if (language == AppLanguage.NEPALI) {
-            "मेघा होटल • अर्डर प्राप्त भयो! #${order.orderNumber}"
+            "नयाँ अर्डर प्राप्त भयो • #${order.orderNumber}"
         } else {
-            "Megha Hotel • Order Confirmed! #${order.orderNumber}"
+            "New Order Sent • #${order.orderNumber}"
         }
-
         val message = if (language == AppLanguage.NEPALI) {
-            "धन्यवाद ${order.customerName}! तपाईंको रु. ${order.totalPayableNpr.toInt()} को अर्डर भान्छामा पुगिसकेको छ।"
+            "${order.customerName} बाट रु. ${order.totalPayableNpr.toInt()} (${order.items.size} परिकार) को अर्डर आएको छ।"
         } else {
-            "Thank you ${order.customerName}! Your order (Rs. ${order.totalPayableNpr.toInt()}) has been sent to our kitchen."
+            "Order from ${order.customerName} for Rs. ${order.totalPayableNpr.toInt()} (${order.items.size} items) at ${order.locality}."
         }
-
         sendNotification(
-            notificationId = order.orderNumber.hashCode(),
+            notificationId = ("admin_" + order.orderId).hashCode(),
             title = title,
             message = message
         )
     }
 
-    fun showOrderStatusNotification(order: Order, language: AppLanguage) {
+    fun showCustomerOrderUpdateNotification(order: Order, language: AppLanguage) {
         val statusText = when (order.orderStatus) {
             OrderStatus.PENDING -> if (language == AppLanguage.NEPALI) "अर्डर प्राप्त भयो" else "Order Received"
-            OrderStatus.CONFIRMED -> if (language == AppLanguage.NEPALI) "अर्डर स्वीकृत भयो" else "Order Confirmed"
+            OrderStatus.CONFIRMED -> if (language == AppLanguage.NEPALI) "अर्डर स्वीकृत भयो ✓" else "Order Confirmed ✓"
             OrderStatus.PREPARING -> if (language == AppLanguage.NEPALI) "भान्छामा खाना बन्दैछ 🍲" else "Kitchen is preparing your food 🍲"
-            OrderStatus.READY -> if (language == AppLanguage.NEPALI) "खाना प्याक भएर तयार भयो ✓" else "Food is packed and ready for delivery ✓"
-            OrderStatus.ASSIGNED -> if (language == AppLanguage.NEPALI) "डिलिभरी राइडर ${order.assignedRiderName ?: ""} तोकियो 🛵" else "Rider ${order.assignedRiderName ?: ""} assigned 🛵"
+            OrderStatus.READY -> if (language == AppLanguage.NEPALI) "खाना तयार भयो ✓" else "Food is packed and ready ✓"
+            OrderStatus.ASSIGNED -> if (language == AppLanguage.NEPALI) "राइडर ${order.assignedRiderName ?: ""} तोकियो 🛵" else "Rider ${order.assignedRiderName ?: ""} assigned 🛵"
             OrderStatus.ON_THE_WAY -> if (language == AppLanguage.NEPALI) "राइडर बाटोमा छ, छिट्टै पुग्नेछ 🚀" else "Rider is on the way to ${order.deliveryAddress} 🚀"
-            OrderStatus.DELIVERED -> if (language == AppLanguage.NEPALI) "अर्डर सफलतापूर्वक डिलिभर भयो! खानाको मज्जा लिनुहोस् 🎉" else "Order Delivered! Enjoy your fresh meal from Megha Hotel 🎉"
-            OrderStatus.CANCELLED -> if (language == AppLanguage.NEPALI) "अर्डर रद्द गरिएको छ।" else "Order #${order.orderNumber} has been cancelled."
+            OrderStatus.DELIVERED -> if (language == AppLanguage.NEPALI) "अर्डर डिलिभर भयो! खानाको मज्जा लिनुहोस् 🎉" else "Order Delivered! Enjoy your meal 🎉"
+            OrderStatus.CANCELLED -> if (language == AppLanguage.NEPALI) "अर्डर रद्द गरिएको छ।" else "Order #${order.orderNumber} was cancelled."
         }
 
         val title = "Megha Hotel • #${order.orderNumber}"
         val message = "${order.customerName}: $statusText"
 
         sendNotification(
-            notificationId = order.orderNumber.hashCode(),
+            notificationId = ("cust_" + order.orderId + "_" + order.orderStatus.name).hashCode(),
             title = title,
             message = message
         )
     }
 
-    fun showStaffOrderAlert(order: Order, roleLabel: String) {
-        val title = "🔔 New Order: #${order.orderNumber}"
-        val message = "New order for Rs. ${order.totalPayableNpr.toInt()} (${order.items.size} items) at ${order.locality}. Tap to review."
+    fun showAppNotification(notification: AppNotification, language: AppLanguage) {
+        val title = if (language == AppLanguage.NEPALI) notification.titleNp else notification.titleEn
+        val message = if (language == AppLanguage.NEPALI) notification.messageNp else notification.messageEn
         sendNotification(
-            notificationId = (order.orderNumber + "_staff").hashCode(),
+            notificationId = notification.id.hashCode(),
             title = title,
             message = message
         )
     }
 
-    fun sendTestNotification(language: AppLanguage) {
+    fun showOtpVerificationNotification(
+        email: String,
+        otpCode: String,
+        purpose: String,
+        language: AppLanguage
+    ) {
+        val isSignup = purpose == "REGISTER"
         val title = if (language == AppLanguage.NEPALI) {
-            "मेघा होटल उर्लाबारी • सूचना प्रणाली सक्रिय छ!"
+            if (isSignup) "खाता प्रमाणीकरण OTP • $otpCode" else "लगइन OTP कोड • $otpCode"
         } else {
-            "Megha Hotel Urlabari • Notifications Active!"
+            if (isSignup) "Megha Hotel Sign-Up OTP • $otpCode" else "Megha Hotel Login OTP • $otpCode"
         }
-
         val message = if (language == AppLanguage.NEPALI) {
-            "तपाईंले अब अर्डर स्थिति, भान्छाको तयारी, र राइडरको प्रत्यक्ष सूचना प्राप्त गर्नुहुनेछ।"
+            "$email का लागि तपाईंको ६ अंकको OTP कोड: $otpCode (५ मिनेट भित्र मान्य)।"
         } else {
-            "You will now receive instant alerts for order status, kitchen preparation, and delivery updates."
+            "Your 6-digit verification OTP for $email is $otpCode (valid for 5 minutes)."
         }
-
         sendNotification(
-            notificationId = 1001,
+            notificationId = ("otp_${email}_$purpose").hashCode(),
             title = title,
             message = message
         )

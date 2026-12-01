@@ -205,7 +205,10 @@ fun FoodDetailDialog(
                                 onAddToCart(quantity, instructions.trim())
                                 onDismiss()
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = RedBrand,
+                                contentColor = Color.White
+                            ),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                             modifier = Modifier.testTag("detail_add_to_cart_button")

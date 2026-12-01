@@ -32,23 +32,71 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.R
 import com.example.model.*
 import com.example.ui.theme.*
 import kotlin.math.*
+
+@Composable
+fun MeghaBrandLogo(
+    imageUrl: String = "",
+    size: Dp = 38.dp,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(Color(0xFFF9F9F6))
+            .border(1.dp, GoldAccent.copy(alpha = 0.7f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (imageUrl.isNotBlank()) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(imageUrl)
+                    .crossfade(true)
+                    .build(),
+                placeholder = painterResource(id = R.drawable.ic_megha_splash_logo),
+                error = painterResource(id = R.drawable.ic_megha_splash_logo),
+                contentDescription = "Megha Hotel Logo",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Image(
+                painter = painterResource(id = R.drawable.ic_megha_splash_logo),
+                contentDescription = "Megha Hotel Logo",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MeghaTopAppBar(
     title: String = "Megha Hotel",
     subtitle: String = "Urlabari, Morang",
+    splashImageUrl: String = "",
     language: AppLanguage,
     cartCount: Int,
+    unreadNotificationCount: Int = 0,
     currentUser: UserProfile?,
     isDarkTheme: Boolean = false,
     onToggleDarkTheme: () -> Unit = {},
     onLanguageToggle: () -> Unit,
+    onNotificationsClick: () -> Unit = {},
     onCartClick: () -> Unit,
     onProfileClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -64,20 +112,10 @@ fun MeghaTopAppBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(EmeraldPrimary),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Restaurant,
-                        contentDescription = "Logo",
-                        tint = GoldAccent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                MeghaBrandLogo(
+                    imageUrl = splashImageUrl,
+                    size = 38.dp
+                )
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -124,14 +162,15 @@ fun MeghaTopAppBar(
                     .height(34.dp)
                     .testTag("language_toggle_button"),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, GoldAccent),
+                border = androidx.compose.foundation.BorderStroke(1.dp, RedBrand),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = RedBrand),
                 shape = RoundedCornerShape(17.dp)
             ) {
                 Text(
                     text = if (language == AppLanguage.ENGLISH) "नेपाली" else "EN",
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        color = EmeraldPrimary,
+                        color = RedBrand,
                         fontSize = 12.sp
                     )
                 )
@@ -147,6 +186,34 @@ fun MeghaTopAppBar(
                     contentDescription = if (isDarkTheme) "Switch to Light Theme" else "Switch to Dark Theme",
                     tint = if (isDarkTheme) GoldAccent else EmeraldPrimary
                 )
+            }
+
+            // Notification Bell icon with unread count
+            IconButton(
+                onClick = onNotificationsClick,
+                modifier = Modifier.testTag("notifications_bell_button")
+            ) {
+                BadgedBox(
+                    badge = {
+                        if (unreadNotificationCount > 0) {
+                            Badge(
+                                containerColor = RedBrand,
+                                contentColor = Color.White
+                            ) {
+                                Text(
+                                    text = unreadNotificationCount.toString(),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Notifications,
+                        contentDescription = "Notifications",
+                        tint = EmeraldPrimary
+                    )
+                }
             }
 
             // Cart icon with badge
@@ -191,6 +258,107 @@ fun MeghaTopAppBar(
                     contentDescription = "User Profile",
                     tint = if (currentUser?.role == UserRole.ADMIN) GoldDark else EmeraldPrimary
                 )
+            }
+        }
+    )
+}
+
+@Composable
+fun NotificationsInboxDialog(
+    notifications: List<AppNotification>,
+    language: AppLanguage,
+    onMarkAllRead: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (language == AppLanguage.NEPALI) "सूचनाहरू" else "Notifications",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+                if (notifications.any { !it.isRead }) {
+                    TextButton(
+                        onClick = onMarkAllRead,
+                        colors = ButtonDefaults.textButtonColors(contentColor = RedBrand)
+                    ) {
+                        Text(
+                            text = if (language == AppLanguage.NEPALI) "सबै पढेको चिन्ह" else "Mark all read",
+                            color = RedBrand,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        },
+        text = {
+            if (notifications.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.NotificationsNone,
+                        contentDescription = null,
+                        tint = TextMuted,
+                        modifier = Modifier.size(44.dp)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = if (language == AppLanguage.NEPALI) "कुनै नयाँ सूचना छैन" else "No notifications yet",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                    )
+                }
+            } else {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier.heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(notifications.size) { index ->
+                        val item = notifications[index]
+                        Surface(
+                            color = if (item.isRead) MaterialTheme.colorScheme.surface else EmeraldContainer.copy(alpha = 0.5f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (item.isRead) BorderSubtle else EmeraldPrimary.copy(alpha = 0.4f)
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = if (language == AppLanguage.NEPALI) item.titleNp else item.titleEn,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = EmeraldPrimary
+                                    )
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = if (language == AppLanguage.NEPALI) item.messageNp else item.messageEn,
+                                    style = MaterialTheme.typography.bodySmall.copy(color = TextPrimary)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = RedBrand,
+                    contentColor = Color.White
+                )
+            ) {
+                Text(if (language == AppLanguage.NEPALI) "बन्द गर्नुहोस्" else "Close")
             }
         }
     )
@@ -416,7 +584,10 @@ fun FoodItemCard(
             if (item.isAvailable) {
                 Button(
                     onClick = onAddToCart,
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = RedBrand,
+                        contentColor = Color.White
+                    ),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.testTag("add_button_${item.id}")
@@ -725,6 +896,7 @@ fun SocialLoginButton(
     icon: ImageVector,
     brandColor: Color,
     onUnavailableClick: () -> Unit,
+    badgeText: String? = "Coming Soon",
     modifier: Modifier = Modifier
 ) {
     OutlinedButton(
@@ -734,9 +906,10 @@ fun SocialLoginButton(
             .height(48.dp)
             .testTag("social_btn_${providerName.lowercase()}"),
         shape = RoundedCornerShape(10.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle),
+        border = androidx.compose.foundation.BorderStroke(1.dp, RedBrand.copy(alpha = 0.6f)),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = CreamSurfaceVariant.copy(alpha = 0.5f)
+            containerColor = RedLight.copy(alpha = 0.5f),
+            contentColor = RedBrand
         )
     ) {
         Row(
@@ -760,19 +933,21 @@ fun SocialLoginButton(
                     )
                 )
             }
-            Surface(
-                color = BorderSubtle,
-                shape = RoundedCornerShape(4.dp)
-            ) {
-                Text(
-                    text = "Coming Soon",
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        color = TextMuted,
-                        fontWeight = FontWeight.Bold
+            if (!badgeText.isNullOrBlank()) {
+                Surface(
+                    color = if (badgeText == "Active ✓") EmeraldContainer else BorderSubtle,
+                    shape = RoundedCornerShape(4.dp)
+                ) {
+                    Text(
+                        text = badgeText,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            color = if (badgeText == "Active ✓") EmeraldPrimary else TextMuted,
+                            fontWeight = FontWeight.Bold
+                        )
                     )
-                )
+                }
             }
         }
     }

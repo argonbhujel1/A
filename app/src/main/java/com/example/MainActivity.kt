@@ -16,14 +16,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.auth.GoogleSignInHelper
 import com.example.model.*
 import com.example.ui.components.FoodDetailDialog
 import com.example.ui.components.MeghaBottomNavBar
 import com.example.ui.components.MeghaTopAppBar
+import com.example.ui.components.NotificationsInboxDialog
 import com.example.ui.screens.*
 import com.example.ui.theme.MegaHotelTheme
+import com.example.ui.theme.RedBrand
 import com.example.viewmodel.MeghaViewModel
 import com.example.viewmodel.ScreenDestination
 import kotlinx.coroutines.launch
@@ -52,11 +56,16 @@ class MainActivity : ComponentActivity() {
                 val discount by viewModel.discountAmount.collectAsStateWithLifecycle()
                 val deliveryFee by viewModel.deliveryFeeAmount.collectAsStateWithLifecycle()
                 val finalTotal by viewModel.finalPayableAmount.collectAsStateWithLifecycle()
+                val coupons by viewModel.coupons.collectAsStateWithLifecycle()
                 val appliedCoupon by viewModel.appliedCoupon.collectAsStateWithLifecycle()
                 val deliverySettings by viewModel.deliverySettings.collectAsStateWithLifecycle()
+                val serverConfig by viewModel.serverConfig.collectAsStateWithLifecycle()
                 val splashConfig by viewModel.splashConfig.collectAsStateWithLifecycle()
                 val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
                 val orders by viewModel.orders.collectAsStateWithLifecycle()
+                val staffOrders by viewModel.staffOrders.collectAsStateWithLifecycle()
+                val userNotifications by viewModel.userNotifications.collectAsStateWithLifecycle()
+                val unreadNotificationCount by viewModel.unreadNotificationCount.collectAsStateWithLifecycle()
                 val activeOrder by viewModel.activeOrder.collectAsStateWithLifecycle()
                 val detailItem by viewModel.detailFoodItem.collectAsStateWithLifecycle()
                 val infoMessage by viewModel.infoDialogMessage.collectAsStateWithLifecycle()
@@ -66,6 +75,7 @@ class MainActivity : ComponentActivity() {
                 val customerLat by viewModel.customerSelectedLat.collectAsStateWithLifecycle()
                 val customerLng by viewModel.customerSelectedLng.collectAsStateWithLifecycle()
 
+                var showNotificationsDialog by remember { mutableStateOf(false) }
                 val coroutineScope = rememberCoroutineScope()
 
                 // Android 13+ Notification Permission Request
@@ -117,7 +127,11 @@ class MainActivity : ComponentActivity() {
                         },
                         confirmButton = {
                             Button(
-                                onClick = { viewModel.dismissInfoDialog() }
+                                onClick = { viewModel.dismissInfoDialog() },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = RedBrand,
+                                    contentColor = Color.White
+                                )
                             ) {
                                 Text(if (language == AppLanguage.NEPALI) "बुझें (ठिक छ)" else "OK")
                             }
@@ -136,6 +150,63 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(this@MainActivity, "Added to cart ✓", Toast.LENGTH_SHORT).show()
                         }
                     )
+                }
+
+                // Role/User-Targeted Notifications Inbox Dialog
+                if (showNotificationsDialog) {
+                    NotificationsInboxDialog(
+                        notifications = userNotifications,
+                        language = language,
+                        onMarkAllRead = { viewModel.repository.markAllNotificationsReadForCurrentUser() },
+                        onDismiss = { showNotificationsDialog = false }
+                    )
+                }
+
+                val isGoogleConfigured = serverConfig.googleWebClientId.isNotBlank()
+                val triggerGoogleSignIn: () -> Unit = {
+                    val webClientId = serverConfig.googleWebClientId.trim()
+                    if (webClientId.isBlank()) {
+                        viewModel.showInfoDialog(
+                            if (language == AppLanguage.NEPALI) {
+                                "Google Login को लागि GOOGLE_WEB_CLIENT_ID सेट गरिएको छैन। कृपया Admin Panel → Settings मा गएर Google Login (.env) सेटअप गर्नुहोस्।"
+                            } else {
+                                "Google Login is not configured yet. Please sign in as Admin and set GOOGLE_WEB_CLIENT_ID in Admin Panel → Settings."
+                            }
+                        )
+                    } else {
+                        coroutineScope.launch {
+                            val googleRes = GoogleSignInHelper.signInWithGoogle(
+                                activityContext = this@MainActivity,
+                                webClientId = webClientId
+                            )
+                            googleRes.onSuccess { account ->
+                                val loginRes = viewModel.repository.loginWithGoogle(
+                                    email = account.email,
+                                    fullName = account.displayName,
+                                    photoUrl = account.profilePictureUrl
+                                )
+                                loginRes.onSuccess { user ->
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "Signed in with Google as ${user.fullName}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    when (user.role) {
+                                        UserRole.ADMIN -> viewModel.navigateTo(ScreenDestination.ADMIN_PANEL)
+                                        UserRole.KITCHEN -> viewModel.navigateTo(ScreenDestination.KITCHEN_PANEL)
+                                        UserRole.RIDER -> viewModel.navigateTo(ScreenDestination.RIDER_PANEL)
+                                        else -> if (currentScreen == ScreenDestination.AUTH_LOGIN) {
+                                            viewModel.navigateTo(ScreenDestination.HOME)
+                                        }
+                                    }
+                                }.onFailure { err ->
+                                    Toast.makeText(this@MainActivity, err.message ?: "Google sign-in failed", Toast.LENGTH_SHORT).show()
+                                }
+                            }.onFailure { err ->
+                                Toast.makeText(this@MainActivity, err.message ?: "Google sign-in failed", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
                 }
 
                 // Screen Routing
@@ -158,6 +229,8 @@ class MainActivity : ComponentActivity() {
                     ScreenDestination.AUTH_LOGIN -> {
                         AuthLoginScreen(
                             language = language,
+                            splashImageUrl = splashConfig.imageUrl,
+                            isGoogleConfigured = isGoogleConfigured,
                             onToggleLanguage = { viewModel.toggleLanguage() },
                             onContinueAsGuest = {
                                 viewModel.repository.continueAsGuest()
@@ -177,8 +250,25 @@ class MainActivity : ComponentActivity() {
                                     Toast.makeText(this@MainActivity, err.message ?: "Login failed", Toast.LENGTH_SHORT).show()
                                 }
                             },
+                            onValidateRegistration = { fullName, email, phone, pass ->
+                                viewModel.repository.validateRegistrationInputs(fullName, email, phone, pass)
+                            },
+                            onSendOtp = { email, purpose, fullName ->
+                                viewModel.repository.sendOtp(email, purpose, fullName)
+                            },
+                            onVerifyOtpLogin = { email, otpCode ->
+                                viewModel.repository.verifyOtpAndLogin(email, otpCode)
+                            },
+                            onVerifyOtpRegister = { fullName, email, phone, pass, otpCode ->
+                                viewModel.repository.verifyOtpAndRegister(fullName, email, phone, pass, otpCode)
+                            },
+                            onAuthSuccess = { user ->
+                                Toast.makeText(this@MainActivity, "Welcome ${user.fullName} ✓", Toast.LENGTH_SHORT).show()
+                                viewModel.navigateTo(ScreenDestination.HOME)
+                            },
+                            onGoogleSignIn = triggerGoogleSignIn,
                             onSocialUnavailable = {
-                                viewModel.showInfoDialog("यो सुविधा आगामी अपडेटमा उपलब्ध हुनेछ। अहिले Guest का रूपमा अर्डर गर्नुहोस्।")
+                                viewModel.showInfoDialog("यो सुविधा आगामी अपडेटमा उपलब्ध हुनेछ। अहिले Google, OTP वा Guest बाट अर्डर गर्नुहोस्।")
                             }
                         )
                     }
@@ -187,9 +277,12 @@ class MainActivity : ComponentActivity() {
                         AdminDashboardScreen(
                             menuItems = menuItems,
                             categories = categories,
-                            orders = orders,
+                            orders = staffOrders,
+                            coupons = coupons,
                             splashConfig = splashConfig,
                             deliverySettings = deliverySettings,
+                            serverConfig = serverConfig,
+                            unreadNotificationCount = unreadNotificationCount,
                             language = language,
                             onAddFoodItem = { viewModel.repository.addMenuItem(it) },
                             onUpdateFoodItem = { viewModel.repository.updateMenuItem(it) },
@@ -208,6 +301,20 @@ class MainActivity : ComponentActivity() {
                             onVerifyPayment = { orderId, verified ->
                                 viewModel.repository.verifyOrderPayment(orderId, verified)
                             },
+                            onAddCoupon = { coupon ->
+                                viewModel.repository.addCoupon(coupon).onSuccess {
+                                    Toast.makeText(this@MainActivity, "Coupon ${coupon.code} created ✓", Toast.LENGTH_SHORT).show()
+                                }.onFailure {
+                                    Toast.makeText(this@MainActivity, it.message ?: "Error", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onToggleCoupon = { code ->
+                                viewModel.repository.toggleCouponStatus(code)
+                            },
+                            onDeleteCoupon = { code ->
+                                viewModel.repository.deleteCoupon(code)
+                                Toast.makeText(this@MainActivity, "Coupon $code removed", Toast.LENGTH_SHORT).show()
+                            },
                             onUpdateSplashConfig = {
                                 viewModel.repository.updateSplashConfig(it)
                                 Toast.makeText(this@MainActivity, "Splash settings updated", Toast.LENGTH_SHORT).show()
@@ -216,13 +323,29 @@ class MainActivity : ComponentActivity() {
                                 viewModel.repository.updateDeliverySettings(it)
                                 Toast.makeText(this@MainActivity, "Delivery settings updated", Toast.LENGTH_SHORT).show()
                             },
+                            onUpdateServerConfig = { config ->
+                                coroutineScope.launch {
+                                    val result = viewModel.repository.updateServerConfig(config)
+                                    Toast.makeText(this@MainActivity, result.getOrNull() ?: "Config saved", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onVerifySmtp = { config ->
+                                viewModel.repository.verifySmtpSettings(config)
+                            },
+                            onSavePickedFoodImage = { uri ->
+                                viewModel.repository.savePickedMenuImage(uri)
+                            },
+                            onFormatEnvExport = { cfg ->
+                                viewModel.repository.formatServerEnvText(cfg)
+                            },
+                            onNotificationsClick = { showNotificationsDialog = true },
                             onBackClick = { viewModel.navigateBack() }
                         )
                     }
 
                     ScreenDestination.KITCHEN_PANEL -> {
                         KitchenStaffScreen(
-                            orders = orders,
+                            orders = staffOrders,
                             language = language,
                             onUpdateOrderStatus = { orderId, status ->
                                 viewModel.repository.updateOrderStatus(orderId, status)
@@ -234,7 +357,7 @@ class MainActivity : ComponentActivity() {
                     ScreenDestination.RIDER_PANEL -> {
                         RiderStaffScreen(
                             currentRider = currentUser,
-                            orders = orders,
+                            orders = staffOrders,
                             language = language,
                             onUpdateOrderStatus = { orderId, status ->
                                 viewModel.repository.updateOrderStatus(orderId, status)
@@ -289,11 +412,17 @@ class MainActivity : ComponentActivity() {
                     }
 
                     ScreenDestination.ORDER_CONFIRMATION -> {
-                        if (activeOrder != null) {
+                        val orderToShow = activeOrder?.takeIf {
+                            currentUser?.role == UserRole.ADMIN ||
+                                    currentUser?.role == UserRole.KITCHEN ||
+                                    currentUser?.role == UserRole.RIDER ||
+                                    viewModel.repository.isOrderForUser(it, currentUser)
+                        }
+                        if (orderToShow != null) {
                             OrderConfirmationScreen(
-                                order = activeOrder!!,
+                                order = orderToShow,
                                 language = language,
-                                onTrackOrder = { viewModel.viewOrderDetails(activeOrder!!) },
+                                onTrackOrder = { viewModel.viewOrderDetails(orderToShow) },
                                 onHomeClick = { viewModel.navigateTo(ScreenDestination.HOME) }
                             )
                         } else {
@@ -302,9 +431,16 @@ class MainActivity : ComponentActivity() {
                     }
 
                     ScreenDestination.ORDER_TRACKING -> {
-                        if (activeOrder != null) {
+                        val orderToShow = activeOrder?.takeIf {
+                            currentUser?.role == UserRole.ADMIN ||
+                                    currentUser?.role == UserRole.KITCHEN ||
+                                    currentUser?.role == UserRole.RIDER ||
+                                    viewModel.repository.isOrderForUser(it, currentUser)
+                        }
+                        if (orderToShow != null) {
+                            val liveOrder = staffOrders.find { it.orderId == orderToShow.orderId } ?: orderToShow
                             OrderTrackingScreen(
-                                order = activeOrder!!,
+                                order = liveOrder,
                                 language = language,
                                 onBackClick = { viewModel.navigateBack() }
                             )
@@ -330,12 +466,15 @@ class MainActivity : ComponentActivity() {
                                 MeghaTopAppBar(
                                     title = "Megha Hotel",
                                     subtitle = "Urlabari, Morang",
+                                    splashImageUrl = splashConfig.imageUrl,
                                     language = language,
                                     cartCount = cartItems.sumOf { it.quantity },
+                                    unreadNotificationCount = unreadNotificationCount,
                                     currentUser = currentUser,
                                     isDarkTheme = isDarkTheme,
                                     onToggleDarkTheme = { viewModel.toggleDarkTheme() },
                                     onLanguageToggle = { viewModel.toggleLanguage() },
+                                    onNotificationsClick = { showNotificationsDialog = true },
                                     onCartClick = { viewModel.navigateTo(ScreenDestination.CART) },
                                     onProfileClick = { viewModel.navigateTo(ScreenDestination.PROFILE) }
                                 )
@@ -367,6 +506,7 @@ class MainActivity : ComponentActivity() {
                                             menuItems = menuItems,
                                             categories = categories,
                                             activeOrders = orders,
+                                            splashImageUrl = splashConfig.imageUrl,
                                             language = language,
                                             searchQuery = searchQuery,
                                             onSearchChange = { viewModel.searchQuery.value = it },
@@ -416,6 +556,7 @@ class MainActivity : ComponentActivity() {
                                             deliveryFee = deliveryFee,
                                             finalTotal = finalTotal,
                                             appliedCoupon = appliedCoupon,
+                                            availableCoupons = coupons,
                                             language = language,
                                             onUpdateQuantity = { id, qty ->
                                                 viewModel.repository.updateCartQuantity(id, qty)
@@ -472,9 +613,11 @@ class MainActivity : ComponentActivity() {
                                             currentUser = currentUser,
                                             language = language,
                                             isDarkTheme = isDarkTheme,
+                                            isGoogleConfigured = isGoogleConfigured,
                                             onToggleDarkTheme = { viewModel.toggleDarkTheme() },
                                             onToggleLanguage = { viewModel.toggleLanguage() },
                                             onOpenAuthLogin = { viewModel.navigateTo(ScreenDestination.AUTH_LOGIN) },
+                                            onGoogleSignIn = triggerGoogleSignIn,
                                             onLoginClick = { email, pass ->
                                                 val res = viewModel.repository.login(email, pass)
                                                 res.onSuccess { user ->
@@ -511,10 +654,6 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onSocialUnavailableClick = {
                                                 viewModel.showInfoDialog("यो सुविधा आगामी अपडेटमा उपलब्ध हुनेछ। अहिले Guest का रूपमा अर्डर गर्नुहोस्।")
-                                            },
-                                            onTestNotification = {
-                                                viewModel.repository.sendTestNotification()
-                                                Toast.makeText(this@MainActivity, "Notification sent ✓ Check status bar!", Toast.LENGTH_SHORT).show()
                                             }
                                         )
                                     }
